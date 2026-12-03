@@ -75,10 +75,15 @@ export function SessionCard({
   const friendCandidates = session.friendCandidates ?? [];
   const [isFriendSearchOpen, setIsFriendSearchOpen] = useState(false);
   const [selectedFriendIds, setSelectedFriendIds] = useState(() => {
+    const savedFriendIds = friendList
+      .map((friend) => friend.userId)
+      .filter((userId) =>
+        friendCandidates.some((candidate) => candidate.userId === userId),
+      );
     const selectedFromSession = friendCandidates
       .filter((candidate) => candidate.isSelected)
       .map((candidate) => candidate.userId);
-    return selectedFromSession;
+    return Array.from(new Set([...selectedFromSession, ...savedFriendIds]));
   });
   const [showAllGames, setShowAllGames] = useState(false);
   const [showEveryone, setShowEveryone] = useState(false);
