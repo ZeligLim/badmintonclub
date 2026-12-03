@@ -1,6 +1,6 @@
 begin;
 
-select plan(48);
+select plan(49);
 
 -- Sessions exist only at runtime now (BC-44), so create the current and next
 -- club week here instead of relying on a migration having done it.
@@ -304,6 +304,14 @@ set
   event_date = date_trunc('week', now() at time zone 'Europe/London')::date - 7,
   starts_at = time '18:00'
 where id = '10000000-0000-4000-8000-0000000000ff';
+select throws_ok(
+  $$ update public.sessions
+     set starts_at = time '18:01'
+     where id = '10000000-0000-4000-8000-0000000000ff' $$,
+  'P0001',
+  'The published session schedule can no longer be changed.',
+  'schedule-defining fields are immutable after release'
+);
 set local role authenticated;
 select set_config(
   'request.jwt.claim.sub',

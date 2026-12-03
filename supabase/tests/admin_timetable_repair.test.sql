@@ -95,32 +95,21 @@ select throws_ok(
 );
 reset role;
 
--- Even after release, the administrator can swap a player, and the change is
--- audited.
+-- Even an administrator cannot change a timetable after it has been released.
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"e6000000-0000-4000-8000-000000000001","role":"authenticated"}', true);
-select lives_ok(
+select throws_ok(
   $$ select public.admin_swap_session_player(
        'e7000000-0000-4000-8000-000000000001',
        'e6000000-0000-4000-8000-000000000004',
        'e6000000-0000-4000-8000-000000000005',
        'four could not make it'
      ) $$,
-  'an administrator can repair a released timetable'
+  'P0001',
+  'The timetable has already been released to players and can no longer be changed.',
+  'an administrator cannot repair a released timetable'
 );
 reset role;
-
-select ok(
-  not exists (
-    select 1
-    from public.session_timetables as timetable
-    cross join lateral jsonb_array_elements(timetable.court_schedule) as game
-    cross join lateral jsonb_array_elements_text(game -> 'players') as player
-    where timetable.session_id = 'e7000000-0000-4000-8000-000000000001'
-      and player = 'e6000000-0000-4000-8000-000000000004'
-  ),
-  'the replaced player is gone from every game'
-);
 
 select ok(
   exists (
@@ -129,9 +118,21 @@ select ok(
     cross join lateral jsonb_array_elements(timetable.court_schedule) as game
     cross join lateral jsonb_array_elements_text(game -> 'players') as player
     where timetable.session_id = 'e7000000-0000-4000-8000-000000000001'
+      and player = 'e6000000-0000-4000-8000-000000000004'
+  ),
+  'the replaced player remains in the released timetable'
+);
+
+select ok(
+  not exists (
+    select 1
+    from public.session_timetables as timetable
+    cross join lateral jsonb_array_elements(timetable.court_schedule) as game
+    cross join lateral jsonb_array_elements_text(game -> 'players') as player
+    where timetable.session_id = 'e7000000-0000-4000-8000-000000000001'
       and player = 'e6000000-0000-4000-8000-000000000005'
   ),
-  'the promoted member appears in the timetable'
+  'the waiting member stays out of the released timetable'
 );
 
 select is(
@@ -140,8 +141,8 @@ select is(
     where session_id = 'e7000000-0000-4000-8000-000000000001'
       and user_id = 'e6000000-0000-4000-8000-000000000004'
   ),
-  'waitlisted',
-  'the replaced player moves to the waitlist'
+  'selected',
+  'the rejected repair leaves the selected signup unchanged'
 );
 
 select is(
@@ -150,25 +151,22 @@ select is(
     where session_id = 'e7000000-0000-4000-8000-000000000001'
       and user_id = 'e6000000-0000-4000-8000-000000000005'
   ),
-  'selected',
-  'the promoted member becomes selected'
-);
-
-select is(
-  (
-    select details ->> 'reason' from public.admin_audit_log
-    where action = 'swap-player'
-  ),
-  'four could not make it',
-  'the reason is recorded with the change'
+  'waitlisted',
+  'the rejected repair leaves the waiting signup unchanged'
 );
 
 select is(
   (
     select count(*) from public.admin_audit_log where action = 'swap-player'
   ),
-  1::bigint,
-  'one audit entry per repair'
+  0::bigint,
+  'a rejected repair does not create an audit entry'
+);
+
+select is(
+  (select version from public.session_timetables where session_id = 'e7000000-0000-4000-8000-000000000001'),
+  1,
+  'a rejected repair leaves the timetable version unchanged'
 );
 
 select * from finish();

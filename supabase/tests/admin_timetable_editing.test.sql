@@ -133,11 +133,10 @@ select ok(
   'anonymous visitors cannot call the editor'
 );
 
--- An administrator can swap two seats in a released timetable. Only the two
--- tapped seats move, so both players keep their seat in the other round.
+-- Even an administrator cannot change a timetable after it has been released.
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"f6000000-0000-4000-8000-000000000001","email":"edit-1@atu.ie","role":"authenticated"}', true);
-select lives_ok(
+select throws_ok(
   $$ select public.admin_swap_session_players(
        'f7000000-0000-4000-8000-000000000001',
        'f6000000-0000-4000-8000-000000000001',
@@ -146,7 +145,9 @@ select lives_ok(
        2, '00:01',
        'they wanted to play together'
      ) $$,
-  'an administrator can swap two seats in a released timetable'
+  'P0001',
+  'The timetable has already been released to players and can no longer be changed.',
+  'an administrator cannot swap seats in a released timetable'
 );
 reset role;
 
@@ -161,8 +162,8 @@ select is(
       and (game ->> 'courtNumber')::int = 2
       and (game ->> 'startAt') = '00:01'
   ),
-  1::bigint,
-  'the first player takes the tapped seat on court 2'
+  0::bigint,
+  'the first player is not moved into the tapped seat'
 );
 
 select is(
@@ -191,8 +192,8 @@ select is(
       and (game ->> 'courtNumber')::int = 1
       and (game ->> 'startAt') = '00:01'
   ),
-  1::bigint,
-  'the second player takes the tapped seat on court 1'
+  0::bigint,
+  'the second player is not moved into the tapped seat'
 );
 
 select is(
@@ -223,21 +224,15 @@ select is(
 );
 
 select is(
-  (
-    select details ->> 'reason' from public.admin_audit_log
-    where action = 'swap-seats'
-  ),
-  'they wanted to play together',
-  'the reason is recorded'
+  (select count(*) from public.admin_audit_log where action = 'swap-seats'),
+  0::bigint,
+  'a rejected swap is not audited as a change'
 );
 
 select is(
-  (
-    select (details ->> 'was_locked')::boolean from public.admin_audit_log
-    where action = 'swap-seats'
-  ),
-  true,
-  'the audit notes that the timetable had already been released'
+  (select version from public.session_timetables where session_id = 'f7000000-0000-4000-8000-000000000001'),
+  1,
+  'a rejected swap leaves the timetable version unchanged'
 );
 
 -- A swap that would put one member on two courts in the same round is refused.
@@ -258,16 +253,18 @@ select throws_ok(
 );
 reset role;
 
--- A player can be taken out; they move to the waitlist and every seat clears.
+-- Removal and seat placement endpoints are subject to the same release lock.
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"f6000000-0000-4000-8000-000000000001","email":"edit-1@atu.ie","role":"authenticated"}', true);
-select lives_ok(
+select throws_ok(
   $$ select public.admin_remove_session_player(
        'f7000000-0000-4000-8000-000000000001',
        'f6000000-0000-4000-8000-000000000003',
        'knee injury'
      ) $$,
-  'an administrator can take a player out'
+  'P0001',
+  'The timetable has already been released to players and can no longer be changed.',
+  'an administrator cannot remove a player from a released timetable'
 );
 reset role;
 
@@ -277,12 +274,12 @@ select is(
     where session_id = 'f7000000-0000-4000-8000-000000000001'
       and user_id = 'f6000000-0000-4000-8000-000000000003'
   ),
-  'waitlisted',
-  'the removed player moves to the waitlist'
+  'selected',
+  'a rejected removal leaves signup status unchanged'
 );
 
 select ok(
-  not exists (
+  exists (
     select 1
     from public.session_timetables as timetable
     cross join lateral jsonb_array_elements(timetable.court_schedule) as game
@@ -290,13 +287,13 @@ select ok(
     where timetable.session_id = 'f7000000-0000-4000-8000-000000000001'
       and private.timetable_player_id(player) = 'f6000000-0000-4000-8000-000000000003'
   ),
-  'the removed player is gone from every game'
+  'the removed player remains in the released timetable'
 );
 
--- Moving a player to an empty seat changes only the seat they were tapped on.
+-- Moving a player to an empty seat is also rejected after release.
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"f6000000-0000-4000-8000-000000000001","email":"edit-1@atu.ie","role":"authenticated"}', true);
-select lives_ok(
+select throws_ok(
   $$ select public.admin_place_session_player(
        'f7000000-0000-4000-8000-000000000001',
        'f6000000-0000-4000-8000-000000000001',
@@ -304,7 +301,9 @@ select lives_ok(
        'moved to an empty seat',
        2, '00:01'
      ) $$,
-  'an administrator can move a player into an empty seat'
+  'P0001',
+  'The timetable has already been released to players and can no longer be changed.',
+  'an administrator cannot move a player in a released timetable'
 );
 reset role;
 
@@ -320,7 +319,7 @@ select is(
       and (game ->> 'startAt') = '00:01'
   ),
   1::bigint,
-  'the moved player takes the empty seat'
+  'the player stays in the original seat'
 );
 
 select is(
@@ -335,7 +334,7 @@ select is(
       and (game ->> 'startAt') = '00:01'
   ),
   0::bigint,
-  'the moved player leaves the seat they were tapped on'
+  'a rejected move does not place the player in a new seat'
 );
 
 -- A move that would put the same member on two courts in one round is refused.
@@ -355,10 +354,10 @@ select throws_ok(
 );
 reset role;
 
--- A member can be placed into the seat that just opened up.
+-- A waiting member cannot be placed in a released timetable.
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"f6000000-0000-4000-8000-000000000001","email":"edit-1@atu.ie","role":"authenticated"}', true);
-select lives_ok(
+select throws_ok(
   $$ select public.admin_place_session_player(
        'f7000000-0000-4000-8000-000000000001',
        'f6000000-0000-4000-8000-000000000009',
@@ -366,7 +365,9 @@ select lives_ok(
        '00:31',
        'late arrival'
      ) $$,
-  'an administrator can place a waiting member'
+  'P0001',
+  'The timetable has already been released to players and can no longer be changed.',
+  'an administrator cannot place a waiting member in a released timetable'
 );
 reset role;
 
@@ -376,12 +377,12 @@ select is(
     where session_id = 'f7000000-0000-4000-8000-000000000001'
       and user_id = 'f6000000-0000-4000-8000-000000000009'
   ),
-  'selected',
-  'the placed member becomes selected'
+  'waitlisted',
+  'a rejected placement leaves the waiting member unchanged'
 );
 
 select ok(
-  exists (
+  not exists (
     select 1
     from public.session_timetables as timetable
     cross join lateral jsonb_array_elements(timetable.court_schedule) as game
@@ -389,7 +390,7 @@ select ok(
     where timetable.session_id = 'f7000000-0000-4000-8000-000000000001'
       and private.timetable_player_id(player) = 'f6000000-0000-4000-8000-000000000009'
   ),
-  'the placed member appears in the timetable'
+  'the waiting member stays out of the released timetable'
 );
 
 set local role authenticated;
@@ -413,8 +414,8 @@ select is(
     select count(*) from public.admin_audit_log
     where action in ('swap-seats', 'remove-player', 'move-player', 'place-player')
   ),
-  4::bigint,
-  'each edit is audited once'
+  0::bigint,
+  'rejected edits do not create audit records'
 );
 
 select * from finish();

@@ -123,7 +123,8 @@ select is(
 
 reset role;
 
--- 6. Saving bumps the timetable version, which is what the change notice reads.
+-- 6. A first save can create the published timetable, but a second save
+-- cannot change it after release.
 select is(
   public.save_session_timetable(
     'f8100000-0000-4000-8000-000000000002',
@@ -132,13 +133,14 @@ select is(
   1,
   'the first save starts at version 1'
 );
-select is(
-  public.save_session_timetable(
-    'f8100000-0000-4000-8000-000000000002',
-    '[]'::jsonb
-  ),
-  2,
-  'saving again bumps the version'
+select throws_ok(
+  $$ select public.save_session_timetable(
+       'f8100000-0000-4000-8000-000000000002',
+       '[]'::jsonb
+     ) $$,
+  'P0001',
+  'The timetable has already been released to players and can no longer be changed.',
+  'saving again cannot change a released timetable'
 );
 
 -- 7. Acknowledging the change copies the current version onto the member.
@@ -166,8 +168,8 @@ select is(
     where session_id = 'f8100000-0000-4000-8000-000000000002'
       and user_id = 'f8000000-0000-4000-8000-000000000001'
   ),
-  2,
-  'the acknowledged version is the one that was saved'
+  1,
+  'the acknowledged version is the original published timetable'
 );
 
 select * from finish();
