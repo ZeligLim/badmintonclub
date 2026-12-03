@@ -395,7 +395,7 @@ export function SessionsDashboard({ initialData }: SessionsDashboardProps) {
                   isPastSignupLock={
                     sessionClockTime !== null &&
                     sessionClockTime.getTime() >=
-                      getSessionStartTimestamp(session) - 30 * 60_000
+                      getSessionStartTimestamp(session) - 15 * 60_000
                   }
                   currentLondonTime={
                     sessionClockTime === null

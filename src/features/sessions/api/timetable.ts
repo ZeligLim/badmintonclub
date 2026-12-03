@@ -82,12 +82,8 @@ export async function readTimetableVersions(
 }
 
 /**
- * Rebuild a session's timetable after the roster genuinely changed.
- *
- * Cancelling before the first serve no longer deletes the saved row (which
- * would reset its version and hide the change from everyone). It re-plans with
- * the new roster and bumps the version, which is what makes the dashboard say
- * "the timetable moved" once.
+ * Rebuild a session's timetable while it is still before the release boundary.
+ * After release, the persisted games remain fixed even if the roster changes.
  */
 export async function rebuildSessionTimetable(
   supabase: Awaited<ReturnType<typeof createClient>>,
@@ -159,7 +155,7 @@ export async function ensureSessionTimetable({
   players: TimetablePlayer[];
   persisted?: PersistedCourtGame[] | null;
   seed?: string;
-  /** Rebuild a released timetable after the roster genuinely changed. */
+  /** Rebuild before release when the roster genuinely changed. */
   forceRefresh?: boolean;
   /** The club's clock. Defaults to the server's clock. */
   now?: Date;
@@ -172,6 +168,14 @@ export async function ensureSessionTimetable({
     forceRefresh,
     now,
   });
+
+  // Once a saved timetable has been released, it is the source of truth even
+  // if the roster changed later. Never return an unsaved re-allocation to a
+  // dashboard or booking email.
+  if (plan.isLocked && persisted) {
+    return persisted;
+  }
+
   const allocation = plan.games;
 
   if (!plan.needsPersisting) {
@@ -190,9 +194,8 @@ export async function ensureSessionTimetable({
 
   try {
     const admin = createAdminClient();
-    // One writer, so the version always moves with the data. The function also
-    // lifts the release lock for this write: a member cancelling before the
-    // first serve makes the published schedule wrong, and the players are told.
+    // One writer, so the version always moves with the data. The database
+    // trigger rejects updates once the timetable has been released.
     const { error } = await admin.rpc("save_session_timetable", {
       p_session_id: session.id,
       p_court_schedule: allocation as Exclude<Json, null>,

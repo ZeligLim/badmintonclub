@@ -12,7 +12,6 @@ import {
   Check,
   LoaderCircle,
   LogOut,
-  MoreVertical,
   Pencil,
   X,
 } from "lucide-react";
@@ -57,7 +56,6 @@ export function SessionsHeader({
   const [isUpdatingAutoSignup, startAutoSignupTransition] = useTransition();
   const [autoSignupError, setAutoSignupError] = useState("");
   const [isEditingName, setIsEditingName] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
   const [isSavingName, setIsSavingName] = useState(false);
   const [draftDisplayName, setDraftDisplayName] = useState(displayName ?? "");
   const [nameError, setNameError] = useState("");
@@ -277,35 +275,7 @@ export function SessionsHeader({
                       <option value="PROFESSIONAL">Professional</option>
                     )}
                   </select>
-                  <div className="relative shrink-0">
-                    <button
-                      aria-expanded={menuOpen}
-                      aria-haspopup="menu"
-                      aria-label="More options"
-                      className="flex size-10 items-center justify-center rounded-md bg-card text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      onClick={() => setMenuOpen((open) => !open)}
-                      type="button"
-                    >
-                      <MoreVertical aria-hidden="true" className="size-4" />
-                    </button>
-                    {menuOpen && (
-                      <>
-                        <button
-                          aria-label="Close menu"
-                          className="fixed inset-0 z-20 cursor-default"
-                          onClick={() => setMenuOpen(false)}
-                          tabIndex={-1}
-                          type="button"
-                        />
-                        <div
-                          className="absolute right-0 z-30 mt-2 w-52 rounded-xl border border-border bg-background p-1 shadow-lg"
-                          role="menu"
-                        >
-                          <ThemeToggle onDone={() => setMenuOpen(false)} />
-                        </div>
-                      </>
-                    )}
-                  </div>
+                  <ThemeToggle />
                   <form
                     action={signOutFromClub}
                     className="shrink-0"
