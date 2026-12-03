@@ -293,10 +293,10 @@ select set_config('request.jwt.claims', '{"sub":"f6000000-0000-4000-8000-0000000
 select throws_ok(
   $$ select public.admin_place_session_player(
        'f7000000-0000-4000-8000-000000000001',
-       'f6000000-0000-4000-8000-000000000001',
-       2, '00:31',
+       'f6000000-0000-4000-8000-000000000008',
+       2, '00:01',
        'moved to an empty seat',
-       1, '00:01'
+       1, '00:31'
      ) $$,
   'P0001',
   'The timetable has already been released to players and can no longer be changed.',
