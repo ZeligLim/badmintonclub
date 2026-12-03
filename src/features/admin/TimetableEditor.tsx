@@ -151,7 +151,10 @@ export function TimetableEditor({ session }: { session: AdminSession }) {
   }
 
   return (
-    <div className={cn("space-y-3", (selected || pending) && "pb-56 sm:pb-44")}>
+    <div
+      inert={session.timetableLocked}
+      className={cn("space-y-3", (selected || pending) && "pb-56 sm:pb-44")}
+    >
       <p
         className={cn(
           "rounded-md border px-3 py-2 text-sm",
@@ -161,7 +164,7 @@ export function TimetableEditor({ session }: { session: AdminSession }) {
         )}
       >
         {session.timetableLocked
-          ? "This timetable has already been released to players. Changes are saved immediately and recorded in the audit log."
+          ? "This timetable has already been released to players and is now read-only."
           : "Matching colour rings mark friend request groups. Player level appears by each name. Tap players to swap seats, or choose an empty seat to move someone."}
       </p>
 

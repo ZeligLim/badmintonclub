@@ -37,7 +37,6 @@ type SessionCardProps = {
   isSessionInProgress: boolean;
   isSessionOver: boolean;
   signupWindowStatus: "not-open" | "open" | "closed";
-  /** True once the clock passes session start − 15 min. The timetable is released at that point and no further changes are accepted. */
   /** The session has started; places are locked but cancel stays open until then. */
   hasStarted: boolean;
   /** Sign-ups and friend preferences are locked 15 minutes before the start. */
@@ -76,15 +75,10 @@ export function SessionCard({
   const friendCandidates = session.friendCandidates ?? [];
   const [isFriendSearchOpen, setIsFriendSearchOpen] = useState(false);
   const [selectedFriendIds, setSelectedFriendIds] = useState(() => {
-    const savedFriendIds = friendList
-      .map((friend) => friend.userId)
-      .filter((userId) =>
-        friendCandidates.some((candidate) => candidate.userId === userId),
-      );
     const selectedFromSession = friendCandidates
       .filter((candidate) => candidate.isSelected)
       .map((candidate) => candidate.userId);
-    return Array.from(new Set([...selectedFromSession, ...savedFriendIds]));
+    return selectedFromSession;
   });
   const [showAllGames, setShowAllGames] = useState(false);
   const [showEveryone, setShowEveryone] = useState(false);

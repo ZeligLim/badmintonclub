@@ -8,7 +8,6 @@ import {
   useState,
   type KeyboardEvent,
 } from "react";
-import { Button } from "@/components/ui/button";
 import {
   searchClubMembers,
   type FriendCandidate,
@@ -49,6 +48,7 @@ export function SessionFriendPicker({
   const [isAddingFriend, setIsAddingFriend] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [savedFriendIds, setSavedFriendIds] = useState(selectedFriendIds);
+  const [failedFriendIds, setFailedFriendIds] = useState<string[] | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const searchId = useId();
   const searchRequestId = useRef(0);
@@ -213,26 +213,52 @@ export function SessionFriendPicker({
     onChange(selectedFriendIds.filter((selectedId) => selectedId !== friendId));
   }
 
-  async function saveFriendChoices() {
-    if (isPending || isSaving || !hasUnsavedChanges) {
+  useEffect(() => {
+    const friendIdsToSave = [...selectedFriendIds];
+    const matchesFailedSelection =
+      failedFriendIds !== null &&
+      friendIdsToSave.length === failedFriendIds.length &&
+      friendIdsToSave.every((friendId, index) => friendId === failedFriendIds[index]);
+
+    if (
+      !isAlreadySignedUp ||
+      !hasUnsavedChanges ||
+      isPending ||
+      isSaving ||
+      matchesFailedSelection
+    ) {
       return;
     }
 
-    setIsSaving(true);
-    setFeedback(null);
-    try {
-      await onSave(selectedFriendIds);
-      setSavedFriendIds(selectedFriendIds);
-      setFeedback("Friend choices saved.");
-    } catch (error: unknown) {
-      logError("Could not save friend choices.", {
-        errorType: error instanceof Error ? error.name : "unknown",
-      });
-      setFeedback("Could not save your friend choices. Please try again.");
-    } finally {
-      setIsSaving(false);
-    }
-  }
+    const timeoutId = window.setTimeout(() => {
+      setIsSaving(true);
+      setFeedback("Saving friend choices…");
+      void onSave(friendIdsToSave)
+        .then(() => {
+          setSavedFriendIds(friendIdsToSave);
+          setFailedFriendIds(null);
+          setFeedback("Friend choices saved.");
+        })
+        .catch((error: unknown) => {
+          logError("Could not save friend choices.", {
+            errorType: error instanceof Error ? error.name : "unknown",
+          });
+          setFailedFriendIds(friendIdsToSave);
+          setFeedback("Could not save your friend choices. Change a choice to try again.");
+        })
+        .finally(() => setIsSaving(false));
+    }, 300);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [
+    failedFriendIds,
+    hasUnsavedChanges,
+    isAlreadySignedUp,
+    isPending,
+    isSaving,
+    onSave,
+    selectedFriendIds,
+  ]);
 
   return (
     <fieldset className="mt-4">
@@ -394,19 +420,9 @@ export function SessionFriendPicker({
         </p>
       )}
       {feedback && (
-        <p aria-live="polite" className="mt-2 text-xs text-muted-foreground">
+        <p aria-live="polite" className="mt-2 text-xs text-foreground">
           {feedback}
         </p>
-      )}
-      {isAlreadySignedUp && hasUnsavedChanges && (
-        <Button
-          className="mt-2 h-10 w-full sm:w-auto"
-          disabled={isPending || isSaving || !hasUnsavedChanges}
-          onClick={() => void saveFriendChoices()}
-          type="button"
-        >
-          {isSaving ? "Saving…" : "Save friend choices"}
-        </Button>
       )}
     </fieldset>
   );
