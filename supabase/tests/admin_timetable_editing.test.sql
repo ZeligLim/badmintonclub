@@ -72,8 +72,7 @@ values (
       'players', jsonb_build_array(
         jsonb_build_object('id', 'f6000000-0000-4000-8000-000000000005', 'displayName', 'Editor 5', 'priority', 1, 'friendIds', '[]'::jsonb, 'isCommittee', false),
         jsonb_build_object('id', 'f6000000-0000-4000-8000-000000000006', 'displayName', 'Editor 6', 'priority', 1, 'friendIds', '[]'::jsonb, 'isCommittee', false),
-        jsonb_build_object('id', 'f6000000-0000-4000-8000-000000000007', 'displayName', 'Editor 7', 'priority', 1, 'friendIds', '[]'::jsonb, 'isCommittee', false),
-        jsonb_build_object('id', 'f6000000-0000-4000-8000-000000000008', 'displayName', 'Editor 8', 'priority', 1, 'friendIds', '[]'::jsonb, 'isCommittee', false)
+        jsonb_build_object('id', 'f6000000-0000-4000-8000-000000000007', 'displayName', 'Editor 7', 'priority', 1, 'friendIds', '[]'::jsonb, 'isCommittee', false)
       )
     ),
     jsonb_build_object(
@@ -92,14 +91,18 @@ values (
       'players', jsonb_build_array(
         jsonb_build_object('id', 'f6000000-0000-4000-8000-000000000005', 'displayName', 'Editor 5', 'priority', 1, 'friendIds', '[]'::jsonb, 'isCommittee', false),
         jsonb_build_object('id', 'f6000000-0000-4000-8000-000000000002', 'displayName', 'Editor 2', 'priority', 1, 'friendIds', '[]'::jsonb, 'isCommittee', false),
-        jsonb_build_object('id', 'f6000000-0000-4000-8000-000000000007', 'displayName', 'Editor 7', 'priority', 1, 'friendIds', '[]'::jsonb, 'isCommittee', false),
-        jsonb_build_object('id', 'f6000000-0000-4000-8000-000000000004', 'displayName', 'Editor 4', 'priority', 1, 'friendIds', '[]'::jsonb, 'isCommittee', false)
+        jsonb_build_object('id', 'f6000000-0000-4000-8000-000000000007', 'displayName', 'Editor 7', 'priority', 1, 'friendIds', '[]'::jsonb, 'isCommittee', false)
       )
     )
   ),
   null,
   now()
 );
+
+create temporary table released_timetable_snapshot as
+select session_id, court_schedule
+from public.session_timetables
+where session_id = 'f7000000-0000-4000-8000-000000000001';
 
 select ok(
   now() >= (
@@ -212,15 +215,9 @@ select is(
 );
 
 select is(
-  (
-    select count(*)
-    from public.session_timetables as timetable
-    cross join lateral jsonb_array_elements(timetable.court_schedule) as game
-    where timetable.session_id = 'f7000000-0000-4000-8000-000000000001'
-      and jsonb_array_length(game -> 'teamA') <> 2
-  ),
-  0::bigint,
-  'every game is rebuilt as two teams of two'
+  (select court_schedule from public.session_timetables where session_id = 'f7000000-0000-4000-8000-000000000001'),
+  (select court_schedule from released_timetable_snapshot where session_id = 'f7000000-0000-4000-8000-000000000001'),
+  'the saved schedule is unchanged after a rejected swap'
 );
 
 select is(
@@ -248,7 +245,7 @@ select throws_ok(
        'cross-round swap'
      ) $$,
   '22023',
-  'That swap would put Editor 1 on two courts at 00:01.',
+  'That swap would put Editor 2 on two courts at 00:31.',
   'a swap that double-books a player is refused'
 );
 reset role;
@@ -344,7 +341,7 @@ select throws_ok(
   $$ select public.admin_place_session_player(
        'f7000000-0000-4000-8000-000000000001',
        'f6000000-0000-4000-8000-000000000002',
-       1, '00:31',
+       2, '00:31',
        'trying a second court',
        1, '00:01'
      ) $$,
@@ -361,8 +358,8 @@ select throws_ok(
   $$ select public.admin_place_session_player(
        'f7000000-0000-4000-8000-000000000001',
        'f6000000-0000-4000-8000-000000000009',
-       1,
-       '00:31',
+       2,
+       '00:01',
        'late arrival'
      ) $$,
   'P0001',
