@@ -37,7 +37,7 @@ insert into public.sessions (
 values (
   'f7000000-0000-4000-8000-000000000001',
   (date_trunc('week', now() at time zone 'Europe/London')::date),
-  time '00:01', 120, 8,
+  time '00:01', 120, 12,
   now() - interval '4 days', now() - interval '3 days',
   'confirmed', 'lottery', 0, false
 );
@@ -294,9 +294,9 @@ select throws_ok(
   $$ select public.admin_place_session_player(
        'f7000000-0000-4000-8000-000000000001',
        'f6000000-0000-4000-8000-000000000001',
-       1, '00:01',
+       2, '00:31',
        'moved to an empty seat',
-       2, '00:01'
+       1, '00:01'
      ) $$,
   'P0001',
   'The timetable has already been released to players and can no longer be changed.',
