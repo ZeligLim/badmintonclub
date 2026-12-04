@@ -1,12 +1,14 @@
 /**
- * The only place that writes to the console.
+ * The only place that writes application logs to the console.
  *
- * Structured single-object logs are readable in Vercel's log viewer and easy to
- * grep. Errors keep their name, message and stack so a production failure can be
- * traced back to a line; anything else is printed as-is.
+ * Vercel captures these structured records in the deployment's runtime logs.
+ * Keep messages stable and put useful, non-sensitive identifiers in context so
+ * related events can be found together. Never pass credentials, tokens, or
+ * personal data here.
  */
 
 type LogContext = Record<string, unknown>;
+type LogLevel = "error" | "warning" | "info";
 
 function describe(error: unknown): unknown {
   if (error instanceof Error) {
@@ -16,18 +18,30 @@ function describe(error: unknown): unknown {
   return error;
 }
 
-function entry(message: string, details: unknown, context?: LogContext): Record<string, unknown> {
-  const base: Record<string, unknown> = { message };
+function entry(
+  level: LogLevel,
+  message: string,
+  details?: unknown,
+  context?: LogContext,
+): Record<string, unknown> {
+  const fields: Record<string, unknown> = {};
 
   if (details !== undefined) {
     if (details !== null && typeof details === "object" && !(details instanceof Error)) {
-      Object.assign(base, details as LogContext);
+      Object.assign(fields, details as LogContext);
     } else {
-      base.error = describe(details);
+      fields.error = describe(details);
     }
   }
 
-  return context ? { ...base, ...context } : base;
+  return {
+    ...fields,
+    ...context,
+    timestamp: new Date().toISOString(),
+    level,
+    environment: process.env.NODE_ENV ?? "unknown",
+    message,
+  };
 }
 
 export function logError(
@@ -35,7 +49,7 @@ export function logError(
   error?: unknown,
   context?: LogContext,
 ): void {
-  console.error(entry(message, error, context));
+  console.error(entry("error", message, error, context));
 }
 
 export function logWarning(
@@ -43,9 +57,9 @@ export function logWarning(
   details?: unknown,
   context?: LogContext,
 ): void {
-  console.warn(entry(message, details, context));
+  console.warn(entry("warning", message, details, context));
 }
 
 export function logInfo(message: string, context?: LogContext): void {
-  console.info(entry(message, context));
+  console.info(entry("info", message, undefined, context));
 }
